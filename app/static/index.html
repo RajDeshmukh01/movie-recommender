@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CineMatch — Movie Recommender</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:       #0a0a0f;
+    --surface:  #12121a;
+    --card:     #1a1a26;
+    --border:   #2a2a3a;
+    --accent:   #e8b86d;
+    --accent2:  #c0392b;
+    --text:     #e8e8f0;
+    --muted:    #7a7a9a;
+    --radius:   12px;
+    --error-bg: rgba(192, 57, 43, 0.15);
+    --error-border: #c0392b;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+  }
+
+  /* ── ERROR BANNER ── */
+  .error-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    margin: 0 2.5rem 1rem; padding: 0.75rem 1rem;
+    background: var(--error-bg); border: 1px solid var(--error-border);
+    border-radius: var(--radius); color: #f5a9a0; font-size: 0.9rem;
+  }
+  .error-banner.hidden { display: none; }
+  .error-banner button {
+    background: none; border: none; color: inherit; font-size: 1.2rem;
+    cursor: pointer; flex-shrink: 0; line-height: 1;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.4rem 2.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem; font-weight: 900;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--text); }
+  nav { display: flex; gap: 0.25rem; }
+  nav button {
+    background: none; border: none; color: var(--muted);
+    font-family: inherit; font-size: 0.9rem; font-weight: 500;
+    padding: 0.5rem 1rem; border-radius: 8px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  nav button.active, nav button:hover {
+    color: var(--text); background: var(--card);
+  }
+  nav button.active { color: var(--accent); }
+
+  /* ── SEARCH ── */
+  .search-wrap {
+    padding: 2rem 2.5rem 1rem;
+    max-width: 680px;
+  }
+  .search-row { display: flex; gap: 0.75rem; }
+  .search-row input {
+    flex: 1;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); font-family: inherit; font-size: 1rem;
+    padding: 0.75rem 1.2rem; border-radius: var(--radius);
+    outline: none; transition: border-color 0.2s;
+  }
+  .search-row input:focus { border-color: var(--accent); }
+
+  .btn {
+    background: var(--accent); color: #0a0a0f;
+    border: none; font-family: inherit; font-weight: 500;
+    padding: 0.75rem 1.4rem; border-radius: var(--radius);
+    cursor: pointer; transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.85; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.ghost {
+    background: none; border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn.ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+  .pagination {
+    display: flex; align-items: center; justify-content: center; gap: 1rem;
+    padding: 0 2.5rem 2rem;
+  }
+  .pagination span { color: var(--muted); font-size: 0.85rem; }
+
+  /* ── SECTION TITLES ── */
+  .section-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem; font-weight: 700;
+    padding: 1.5rem 2.5rem 1rem;
+    color: var(--text);
+  }
+  .section-title small {
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300; font-size: 0.85rem;
+    color: var(--muted); margin-left: 0.5rem;
+  }
+
+  /* ── STATS BAR ── */
+  .stats-bar {
+    display: flex; flex-wrap: wrap; gap: 1.5rem;
+    margin: 0 2.5rem 1.5rem; padding: 1.25rem 1.5rem;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .stat-item { display: flex; flex-direction: column; gap: 0.25rem; }
+  .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.35rem; font-weight: 700; color: var(--accent);
+  }
+
+  /* ── GRID ── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 1.25rem;
+    padding: 0 2.5rem 2.5rem;
+  }
+
+  /* ── SKELETON ── */
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .skeleton-block {
+    background: linear-gradient(90deg, var(--card) 25%, #252535 50%, var(--card) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease infinite;
+    border-radius: 6px;
+  }
+  .card.skeleton-card { pointer-events: none; cursor: default; }
+  .card.skeleton-card:hover { transform: none; border-color: var(--border); }
+  .skeleton-poster { width: 100%; aspect-ratio: 2/3; }
+  .skeleton-line { height: 0.75rem; margin-bottom: 0.4rem; }
+  .skeleton-line.short { width: 60%; }
+
+  /* ── MOVIE CARD ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s;
+    position: relative;
+  }
+  .card:hover { transform: translateY(-4px); border-color: var(--accent); }
+  .card img {
+    width: 100%; aspect-ratio: 2/3; object-fit: cover;
+    display: block;
+  }
+  .card .no-img {
+    width: 100%; aspect-ratio: 2/3;
+    background: var(--surface);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.5rem;
+  }
+  .card-body { padding: 0.75rem; }
+  .card-title {
+    font-size: 0.85rem; font-weight: 500;
+    line-height: 1.3; margin-bottom: 0.25rem;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-meta { font-size: 0.75rem; color: var(--muted); }
+  .card-genres {
+    display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem;
+  }
+  .genre-tag {
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 0.65rem; padding: 0.2rem 0.45rem; border-radius: 4px;
+    color: var(--muted);
+  }
+  .rated-badge {
+    position: absolute; top: 0.5rem; right: 0.5rem;
+    background: var(--accent); color: #0a0a0f;
+    font-size: 0.7rem; font-weight: 700;
+    padding: 0.2rem 0.45rem; border-radius: 6px;
+  }
+  .remove-btn {
+    position: absolute; top: 0.5rem; left: 0.5rem;
+    width: 1.6rem; height: 1.6rem; border-radius: 50%;
+    background: var(--accent2); color: #fff; border: none;
+    font-size: 1rem; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.2s; z-index: 2;
+  }
+  .card.rated-card:hover .remove-btn { opacity: 1; }
+
+  /* ── GENRE FILTER PILLS ── */
+  .filter-section { padding: 0 2.5rem 0.5rem; }
+  .genre-pills { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .genre-pill {
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); font-weight: 500;
+    padding: 0.4rem 1rem; border-radius: 99px;
+    font-size: 0.85rem; cursor: pointer; transition: all 0.2s;
+    font-family: inherit;
+  }
+  .genre-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .genre-pill.active {
+    background: linear-gradient(135deg, var(--accent), #d4954a);
+    color: #0a0a0f; border-color: transparent;
+  }
+  .no-taste { color: var(--muted); font-size: 0.9rem; }
+
+  .load-more-wrap {
+    display: flex; justify-content: center;
+    padding: 0 2.5rem 2.5rem;
+  }
+
+  /* ── MODAL ── */
+  .overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8); z-index: 200;
+    align-items: center; justify-content: center;
+    padding: 2rem;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; max-width: 560px; width: 100%;
+    max-height: 90vh; overflow-y: auto;
+    animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(24px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+  .modal-header {
+    display: flex; gap: 1.25rem; padding: 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-poster {
+    width: 100px; flex-shrink: 0; border-radius: 8px; overflow: hidden;
+  }
+  .modal-poster img { width: 100%; display: block; }
+  .modal-poster .no-img {
+    width: 100%; height: 150px; background: var(--surface);
+    display: flex; align-items: center; justify-content: center; font-size: 2rem;
+  }
+  .modal-info h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.25rem; font-weight: 700; margin-bottom: 0.4rem;
+  }
+  .modal-info .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
+  .modal-body { padding: 1.25rem 1.5rem; }
+  .overview { font-size: 0.9rem; line-height: 1.65; color: var(--muted); margin-bottom: 1.25rem; }
+
+  .similar-section { margin-bottom: 1.25rem; }
+  .similar-label {
+    font-size: 0.8rem; font-weight: 500; color: var(--muted);
+    margin-bottom: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .similar-row {
+    display: flex; gap: 0.75rem; overflow-x: auto;
+    padding-bottom: 0.5rem; scroll-snap-type: x mandatory;
+  }
+  .similar-row::-webkit-scrollbar { height: 4px; }
+  .similar-row::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .similar-card {
+    flex: 0 0 88px; scroll-snap-align: start;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .similar-card:hover { border-color: var(--accent); }
+  .similar-card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; }
+  .similar-card .no-img {
+    aspect-ratio: 2/3; display: flex; align-items: center; justify-content: center;
+    font-size: 1.25rem;
+  }
+  .similar-card-title {
+    font-size: 0.65rem; padding: 0.35rem; line-height: 1.2;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .rate-label { font-size: 0.85rem; font-weight: 500; margin-bottom: 0.6rem; color: var(--text); }
+  .stars { display: flex; gap: 0.35rem; margin-bottom: 1rem; }
+  .star {
+    font-size: 1.75rem; cursor: pointer; transition: transform 0.1s;
+    filter: grayscale(1) opacity(0.4);
+  }
+  .star.lit { filter: none; transform: scale(1.1); }
+  .star:hover { transform: scale(1.15); }
+  .modal-actions { display: flex; gap: 0.75rem; }
+  .modal-close { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 1.3rem; padding: 0.25rem; }
+
+  .empty {
+    text-align: center; padding: 4rem 2rem; color: var(--muted);
+    grid-column: 1 / -1;
+  }
+  .empty .icon { font-size: 3rem; margin-bottom: 1rem; }
+  .empty p { max-width: 320px; margin: 0 auto; line-height: 1.6; }
+
+  #toast {
+    position: fixed; bottom: 2rem; right: 2rem;
+    background: var(--accent); color: #0a0a0f;
+    font-weight: 500; padding: 0.75rem 1.4rem;
+    border-radius: 10px; z-index: 300;
+    transform: translateY(80px); opacity: 0;
+    transition: all 0.3s; pointer-events: none;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="error-banner" class="error-banner hidden" role="alert">
+  <span id="error-banner-text"></span>
+  <button type="button" onclick="dismissError()" aria-label="Dismiss">×</button>
+</div>
+
+<header>
+  <div class="logo">Cine<span>Match</span></div>
+  <nav>
+    <button class="active" onclick="showPage('search', this)">🔍 Search</button>
+    <button onclick="showPage('recs', this)">✨ For You</button>
+    <button onclick="showPage('rated', this)">⭐ Rated</button>
+  </nav>
+</header>
+
+<!-- SEARCH -->
+<div id="page-search" class="page active">
+  <div class="search-wrap">
+    <div class="search-row">
+      <input id="search-input" type="text" placeholder="Search for a movie…" />
+      <button class="btn" onclick="doSearch(1)">Search</button>
+    </div>
+  </div>
+  <div id="popular-section">
+    <div class="section-title">Popular right now</div>
+    <div id="popular-grid" class="grid"></div>
+  </div>
+  <div id="search-section" class="hidden">
+    <div class="section-title">Results</div>
+    <div id="search-grid" class="grid"></div>
+    <div class="pagination">
+      <button class="btn ghost" id="search-prev" onclick="changeSearchPage(-1)">← Previous</button>
+      <span id="search-page-label">Page 1</span>
+      <button class="btn ghost" id="search-next" onclick="changeSearchPage(1)">Next →</button>
+    </div>
+  </div>
+</div>
+
+<!-- FOR YOU -->
+<div id="page-recs" class="page">
+  <div class="filter-section">
+    <div class="section-title" style="padding-bottom:0.5rem">Filter by genre</div>
+    <div id="recs-filter-pills" class="genre-pills"></div>
+  </div>
+  <div class="section-title">Recommended for You <small id="recs-subtitle">based on your ratings</small></div>
+  <div id="recs-grid" class="grid"></div>
+  <div class="load-more-wrap">
+    <button class="btn ghost hidden" id="recs-load-more" onclick="loadMoreRecs()">Load more</button>
+  </div>
+</div>
+
+<!-- RATED -->
+<div id="page-rated" class="page">
+  <div class="section-title">Your Ratings</div>
+  <div id="stats-bar" class="stats-bar hidden"></div>
+  <div id="rated-grid" class="grid"></div>
+</div>
+
+<!-- MODAL -->
+<div class="overlay" id="overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-poster" id="modal-poster"></div>
+      <div class="modal-info">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <h2 id="modal-title"></h2>
+          <button class="modal-close" type="button" onclick="closeModal()">✕</button>
+        </div>
+        <div class="meta" id="modal-meta"></div>
+        <div class="card-genres" id="modal-genres"></div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <p class="overview" id="modal-overview"></p>
+      <div class="similar-section">
+        <div class="similar-label">Similar movies</div>
+        <div id="similar-row" class="similar-row"></div>
+      </div>
+      <div class="rate-label">How would you rate this?</div>
+      <div class="stars" id="stars">
+        <span class="star" data-v="1" onclick="setStar(1)">★</span>
+        <span class="star" data-v="2" onclick="setStar(2)">★</span>
+        <span class="star" data-v="3" onclick="setStar(3)">★</span>
+        <span class="star" data-v="4" onclick="setStar(4)">★</span>
+        <span class="star" data-v="5" onclick="setStar(5)">★</span>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="rate-btn" type="button" onclick="submitRating()">Save Rating</button>
+        <button class="btn ghost" type="button" onclick="closeModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const PAGE_SIZE = 20;
+
+let currentMovieId = null;
+let selectedRating = 0;
+let isUpdateRating = false;
+let ratingsByMovieId = {};
+
+let searchPage = 1;
+let searchQuery = '';
+let hasSearched = false;
+
+let recsPage = 1;
+let recsGenre = null;
+let recsResults = [];
+let recsHasMore = false;
+let recsLoading = false;
+
+// ── ERROR BANNER ──
+function showErrorBanner(message) {
+  const banner = document.getElementById('error-banner');
+  document.getElementById('error-banner-text').textContent = message;
+  banner.classList.remove('hidden');
+}
+function dismissError() {
+  document.getElementById('error-banner').classList.add('hidden');
+}
+
+// ── API ──
+async function api(url, opts = {}) {
+  let response;
+  try {
+    response = await fetch(url, opts);
+  } catch {
+    showErrorBanner('Network error — check your connection and try again.');
+    throw new Error('Network error');
+  }
+
+  let data = null;
+  const text = await response.text();
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = null; }
+  }
+
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    if (data?.detail) {
+      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+    }
+    showErrorBanner(detail);
+    throw new Error(detail);
+  }
+  return data;
+}
+
+// ── SKELETON ──
+function skeletonCards(count = 10) {
+  return Array.from({ length: count }, () => `
+    <div class="card skeleton-card">
+      <div class="skeleton-block skeleton-poster"></div>
+      <div class="card-body">
+        <div class="skeleton-block skeleton-line"></div>
+        <div class="skeleton-block skeleton-line short"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function setGridSkeleton(el, count = 10) {
+  el.innerHTML = skeletonCards(count);
+}
+
+// ── NAVIGATION ──
+function showPage(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (name === 'recs') loadRecs(true);
+  if (name === 'rated') loadRated();
+}
+
+// ── RATINGS MAP ──
+async function refreshRatingsMap() {
+  try {
+    const data = await api('/api/preferences/ratings');
+    ratingsByMovieId = {};
+    (data.ratings || []).forEach(r => { ratingsByMovieId[r.id] = r.rating; });
+  } catch {
+    /* banner already shown */
+  }
+}
+
+// ── SEARCH ──
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch(1);
+});
+
+async function loadPopular() {
+  const grid = document.getElementById('popular-grid');
+  setGridSkeleton(grid, 10);
+  try {
+    const data = await api('/api/movies/popular?page=1');
+    if (!data?.results?.length) {
+      grid.innerHTML = '<div class="empty"><div class="icon">🎬</div><p>No popular movies found.</p></div>';
+      return;
+    }
+    grid.innerHTML = data.results.map(m => movieCard(m)).join('');
+  } catch {
+    grid.innerHTML = '';
+  }
+}
+
+async function doSearch(page = 1) {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+
+  searchQuery = q;
+  searchPage = page;
+  hasSearched = true;
+
+  document.getElementById('popular-section').classList.add('hidden');
+  document.getElementById('search-section').classList.remove('hidden');
+
+  const grid = document.getElementById('search-grid');
+  setGridSkeleton(grid, 10);
+
+  try {
+    const data = await api('/api/movies/search?q=' + encodeURIComponent(q) + '&page=' + page);
+    if (!data?.results?.length) {
+      grid.innerHTML = '<div class="empty"><div class="icon">🎬</div><p>No results found.</p></div>';
+      updateSearchPagination(0);
+      return;
+    }
+    grid.innerHTML = data.results.map(m => movieCard(m)).join('');
+    updateSearchPagination(data.results.length);
+    document.getElementById('search-page-label').textContent = 'Page ' + page;
+  } catch {
+    grid.innerHTML = '';
+  }
+}
+
+function updateSearchPagination(resultCount) {
+  document.getElementById('search-prev').disabled = searchPage <= 1;
+  document.getElementById('search-next').disabled = resultCount < PAGE_SIZE;
+}
+
+function changeSearchPage(delta) {
+  const next = searchPage + delta;
+  if (next < 1) return;
+  doSearch(next);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── RECOMMENDATIONS ──
+async function loadRecs(reset = true) {
+  if (recsLoading) return;
+  recsLoading = true;
+
+  const grid = document.getElementById('recs-grid');
+  const loadBtn = document.getElementById('recs-load-more');
+
+  if (reset) {
+    recsPage = 1;
+    recsResults = [];
+    setGridSkeleton(grid, 12);
+    loadBtn.classList.add('hidden');
+  } else {
+    loadBtn.textContent = 'Loading…';
+    loadBtn.disabled = true;
+  }
+
+  try {
+    const [data, genres] = await Promise.all([
+      fetchRecsPage(recsPage),
+      api('/api/preferences/genres').catch(() => ({ genres: [] })),
+    ]);
+
+    renderRecsFilterPills(genres?.genres || []);
+
+    if (reset) recsResults = data.results || [];
+    else recsResults = recsResults.concat(data.results || []);
+
+    recsHasMore = (data.results || []).length >= PAGE_SIZE;
+
+    if (!recsResults.length) {
+      grid.innerHTML = '<div class="empty"><div class="icon">🎬</div><p>No recommendations yet — rate some movies first!</p></div>';
+      loadBtn.classList.add('hidden');
+    } else {
+      grid.innerHTML = recsResults.map(m => movieCard(m)).join('');
+      loadBtn.classList.toggle('hidden', !recsHasMore);
+      loadBtn.textContent = 'Load more';
+      loadBtn.disabled = false;
+    }
+
+    const subtitle = document.getElementById('recs-subtitle');
+    if (recsGenre) {
+      subtitle.textContent = 'filtered by ' + recsGenre;
+    } else if (data.based_on_genres?.length) {
+      subtitle.textContent = 'based on ' + data.based_on_genres.join(', ');
+    } else {
+      subtitle.textContent = 'popular picks (rate movies to personalise)';
+    }
+  } catch {
+    if (reset) grid.innerHTML = '';
+    loadBtn.classList.add('hidden');
+  } finally {
+    recsLoading = false;
+  }
+}
+
+async function fetchRecsPage(page) {
+  const params = new URLSearchParams({ n: String(PAGE_SIZE), page: String(page) });
+  if (recsGenre) params.set('genre', recsGenre);
+  return api('/api/recommendations/?' + params.toString());
+}
+
+function renderRecsFilterPills(genres) {
+  const container = document.getElementById('recs-filter-pills');
+  if (!genres.length) {
+    container.innerHTML = '<p class="no-taste">Rate a few movies to unlock genre filters!</p>';
+    return;
+  }
+  const allActive = recsGenre === null ? ' active' : '';
+  let html = `<button type="button" class="genre-pill${allActive}" onclick="filterRecsByGenre(null)">All</button>`;
+  html += genres.map(g => {
+    const active = recsGenre === g ? ' active' : '';
+    return `<button type="button" class="genre-pill${active}" onclick="filterRecsByGenre('${g.replace(/'/g, "\\'")}')">${g}</button>`;
+  }).join('');
+  container.innerHTML = html;
+}
+
+function filterRecsByGenre(genre) {
+  recsGenre = genre;
+  loadRecs(true);
+}
+
+function loadMoreRecs() {
+  recsPage += 1;
+  loadRecs(false);
+}
+
+// ── RATED ──
+async function loadRated() {
+  const grid = document.getElementById('rated-grid');
+  const statsBar = document.getElementById('stats-bar');
+  setGridSkeleton(grid, 8);
+
+  try {
+    const [stats, data] = await Promise.all([
+      api('/api/preferences/stats'),
+      api('/api/preferences/ratings'),
+    ]);
+
+    statsBar.classList.remove('hidden');
+    statsBar.innerHTML = `
+      <div class="stat-item">
+        <span class="stat-label">Movies rated</span>
+        <span class="stat-value">${stats.total_movies_rated}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Average rating</span>
+        <span class="stat-value">${stats.average_rating} ★</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Favourite genre</span>
+        <span class="stat-value">${stats.favourite_genre || '—'}</span>
+      </div>
+    `;
+
+    const ratings = data.ratings || [];
+    ratings.forEach(r => { ratingsByMovieId[r.id] = r.rating; });
+
+    if (!ratings.length) {
+      grid.innerHTML = '<div class="empty"><div class="icon">⭐</div><p>You haven\'t rated any movies yet. Search for one!</p></div>';
+      return;
+    }
+    grid.innerHTML = ratings.map(m => ratedCard(m)).join('');
+  } catch {
+    grid.innerHTML = '';
+    statsBar.classList.add('hidden');
+  }
+}
+
+async function removeRating(movieId, event) {
+  event.stopPropagation();
+  if (!confirm('Remove this rating?')) return;
+  try {
+    await api('/api/preferences/ratings/' + movieId, { method: 'DELETE' });
+    delete ratingsByMovieId[movieId];
+    showToast('Rating removed');
+    loadRated();
+  } catch { /* banner shown */ }
+}
+
+// ── CARDS ──
+function movieCard(m, existingRating = null) {
+  const rating = existingRating ?? ratingsByMovieId[m.id];
+  const poster = m.poster_url
+    ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" />`
+    : `<div class="no-img">🎬</div>`;
+  const badge = rating ? `<div class="rated-badge">★ ${rating}</div>` : '';
+  const genres = (m.genre_names || []).slice(0, 3)
+    .map(g => `<span class="genre-tag">${esc(g)}</span>`).join('');
+  return `
+    <div class="card" onclick="openModal(${m.id})">
+      ${badge}
+      ${poster}
+      <div class="card-body">
+        <div class="card-title">${esc(m.title)}</div>
+        <div class="card-meta">${m.release_year || ''} · ${(m.vote_average || 0).toFixed(1)} ★</div>
+        <div class="card-genres">${genres}</div>
+      </div>
+    </div>`;
+}
+
+function ratedCard(m) {
+  const poster = m.poster_url
+    ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" />`
+    : `<div class="no-img">🎬</div>`;
+  const genres = (m.genre_names || []).slice(0, 3)
+    .map(g => `<span class="genre-tag">${esc(g)}</span>`).join('');
+  return `
+    <div class="card rated-card" onclick="openModal(${m.id})">
+      <button class="remove-btn" type="button" title="Remove rating"
+        onclick="removeRating(${m.id}, event)">×</button>
+      <div class="rated-badge">★ ${m.rating}</div>
+      ${poster}
+      <div class="card-body">
+        <div class="card-title">${esc(m.title)}</div>
+        <div class="card-meta">${m.release_year || ''}</div>
+        <div class="card-genres">${genres}</div>
+      </div>
+    </div>`;
+}
+
+function similarCard(m) {
+  const poster = m.poster_url
+    ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" />`
+    : `<div class="no-img">🎬</div>`;
+  return `
+    <div class="similar-card" onclick="openModal(${m.id})">
+      ${poster}
+      <div class="similar-card-title">${esc(m.title)}</div>
+    </div>`;
+}
+
+function esc(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── MODAL ──
+async function openModal(movieId) {
+  currentMovieId = movieId;
+  document.getElementById('overlay').classList.add('open');
+
+  const existing = ratingsByMovieId[movieId];
+  selectedRating = existing || 0;
+  isUpdateRating = existing != null;
+  renderStars(selectedRating);
+  document.getElementById('rate-btn').textContent = isUpdateRating ? 'Update Rating' : 'Save Rating';
+
+  document.getElementById('modal-title').textContent = 'Loading…';
+  document.getElementById('modal-overview').textContent = '';
+  document.getElementById('similar-row').innerHTML = skeletonCards(5).replace(/card skeleton-card/g, 'similar-card').replace(/card-body|skeleton-line|skeleton-poster/g, '');
+
+  loadSimilarMovies(movieId);
+
+  try {
+    if (!Object.keys(ratingsByMovieId).length) await refreshRatingsMap();
+    const existingAfter = ratingsByMovieId[movieId];
+    if (existingAfter != null) {
+      selectedRating = existingAfter;
+      isUpdateRating = true;
+      renderStars(selectedRating);
+      document.getElementById('rate-btn').textContent = 'Update Rating';
+    }
+
+    const m = await api('/api/movies/' + movieId);
+    document.getElementById('modal-title').textContent = m.title;
+    document.getElementById('modal-meta').textContent =
+      [m.release_year, m.runtime ? m.runtime + ' min' : null, m.vote_average != null ? m.vote_average.toFixed(1) + ' ★' : null]
+        .filter(Boolean).join(' · ');
+    document.getElementById('modal-overview').textContent = m.overview || 'No overview available.';
+    document.getElementById('modal-genres').innerHTML =
+      (m.genre_names || []).map(g => `<span class="genre-tag">${esc(g)}</span>`).join('');
+    document.getElementById('modal-poster').innerHTML = m.poster_url
+      ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" />`
+      : `<div class="no-img">🎬</div>`;
+  } catch {
+    document.getElementById('modal-title').textContent = 'Could not load movie';
+  }
+}
+
+async function loadSimilarMovies(movieId) {
+  const row = document.getElementById('similar-row');
+  row.innerHTML = '<div style="color:var(--muted);font-size:0.8rem;padding:0.5rem">Loading…</div>';
+  try {
+    const data = await api('/api/recommendations/similar/' + movieId + '?n=12');
+    if (!data?.results?.length) {
+      row.innerHTML = '<span style="color:var(--muted);font-size:0.8rem">No similar movies found.</span>';
+      return;
+    }
+    row.innerHTML = data.results.map(m => similarCard(m)).join('');
+  } catch {
+    row.innerHTML = '';
+  }
+}
+
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('overlay')) return;
+  document.getElementById('overlay').classList.remove('open');
+  currentMovieId = null;
+}
+
+function setStar(v) {
+  selectedRating = v;
+  renderStars(v);
+}
+function renderStars(v) {
+  document.querySelectorAll('.star').forEach(s => {
+    s.classList.toggle('lit', parseInt(s.dataset.v, 10) <= v);
+  });
+}
+
+async function submitRating() {
+  if (!selectedRating) { showToast('Pick a star rating first!'); return; }
+  const btn = document.getElementById('rate-btn');
+  btn.textContent = 'Saving…';
+  btn.disabled = true;
+  try {
+    if (isUpdateRating) {
+      await api('/api/preferences/ratings/' + currentMovieId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: selectedRating }),
+      });
+      showToast('Rating updated! ✨');
+    } else {
+      await api('/api/preferences/rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ movie_id: currentMovieId, rating: selectedRating }),
+      });
+      showToast('Rating saved! ✨');
+    }
+    ratingsByMovieId[currentMovieId] = selectedRating;
+    isUpdateRating = true;
+    document.getElementById('overlay').classList.remove('open');
+  } catch { /* banner shown */ }
+  finally {
+    btn.textContent = isUpdateRating ? 'Update Rating' : 'Save Rating';
+    btn.disabled = false;
+  }
+}
+
+function showToast(msg = 'Done!') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── INIT ──
+refreshRatingsMap();
+loadPopular();
+</script>
+</body>
+</html>
